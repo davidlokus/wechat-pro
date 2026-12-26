@@ -1199,6 +1199,16 @@ function Chats({
         <MomentComposerProvider connection={connection} accountId={state.account} account={account} contacts={state.contacts} here={here}>
           <ShellWorkspace
             connection={connection}
+            hasStagedDraft={(thread) => {
+              const key = `${state.account}:${thread}`;
+              return !!(
+                draftsNow.current[key] ||
+                replyDrafts[key] ||
+                stickerDraftsNow.current[key] ||
+                contactCardDraftsNow.current[key] ||
+                mentionProblems[key]
+              );
+            }}
             session={session}
             state={state}
             account={account}

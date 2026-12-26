@@ -15,7 +15,8 @@ import { PullToRefreshIndicator, usePullToRefresh } from "./pull-to-refresh.tsx"
 import { readableError, type Account, type SessionState } from "./session.ts";
 import { Button, Icon } from "./ui.tsx";
 import { HubAvatar } from "./avatars.tsx";
-import { router } from "./router.ts";
+import { router, useRoute } from "./router.ts";
+import { Sparkles } from "lucide-react";
 import type { Route, ViewRoute } from "./routes.ts";
 import type { CallControllerState } from "./calls/call-controller.ts";
 import { formatNoticeBadgeCount } from "./moments/moment-notices-store.ts";
@@ -58,6 +59,8 @@ export function ChatsRail({
   accountMenu: boolean;
   setAccountMenu: (open: boolean) => void;
 }) {
+  const route = useRoute();
+  const assistantOpen = route?.name === "workplace-app" && route.app === "assistant";
   return (
     <nav className="rail" aria-label={t("main.mainNavigation")}>
       <button
@@ -131,7 +134,16 @@ export function ChatsRail({
       </button>
       <button
         type="button"
-        className={`nav-btn ${section === "workplace" ? "active" : ""}`}
+        className={`nav-btn ${assistantOpen ? "active" : ""}`}
+        aria-label={t("inbox.title")}
+        title={t("inbox.title")}
+        onClick={() => router.push({ name: "workplace-app", ...here, app: "assistant" })}
+      >
+        <Sparkles className="icon" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className={`nav-btn ${section === "workplace" && !assistantOpen ? "active" : ""}`}
         aria-label={t("workplace.title")}
         title={t("workplace.title")}
         onClick={() => router.push({ name: "workplace", ...here })}

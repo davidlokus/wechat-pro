@@ -78,6 +78,10 @@ export class AppsClient {
       }
     } else {
       const { baseUrl, token } = readBrowserConfig();
+      const localInbox = path.startsWith("/v1/apps/inbox/");
+      if (localInbox && !["127.0.0.1", "localhost", "[::1]"].includes(new URL(baseUrl).hostname)) {
+        throw new AppsServiceError("unavailable", 0, "The assistant requires a local apps service.");
+      }
       const headers: Record<string, string> = {};
       if (serialized !== undefined) headers["Content-Type"] = "application/json";
       if (token) headers.Authorization = `Bearer ${token}`;
@@ -87,6 +91,7 @@ export class AppsClient {
           method,
           headers,
           body: serialized,
+          ...(localInbox && { redirect: "error", cache: "no-store" }),
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

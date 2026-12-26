@@ -101,13 +101,13 @@ fn validate_method(method: &str) -> Result<reqwest::Method> {
     }
 }
 
-/// How long to wait for one request. Generating a daily report runs the model
-/// inside the request, so that route gets its own, longer budget; every other
-/// route keeps the short one.
+/// Allow model requests enough time to complete their inference and persistence.
 fn request_timeout(path: &str) -> Duration {
     let path_only = path.split('?').next().unwrap_or(path);
     if path_only.starts_with("/v1/apps/report/reports/") && path_only.ends_with("/generate") {
         REPORT_GENERATION_TIMEOUT
+    } else if path_only == "/v1/apps/inbox/analyze" {
+        Duration::from_secs(60)
     } else {
         REQUEST_TIMEOUT
     }
@@ -301,7 +301,9 @@ impl AppsServiceManager {
     ) -> Result<AppsServiceResponse> {
         let method = validate_method(&request.method)?;
         validate_path(&request.path)?;
-        let (endpoint, token) = self.ensure_target(remote).await?;
+        // The inbox uses local inference even when other apps sync to a remote host.
+        let target = remote.filter(|_| !request.path.starts_with("/v1/apps/inbox/"));
+        let (endpoint, token) = self.ensure_target(target).await?;
         let url = format!("{endpoint}{}", request.path);
 
         let mut builder = self
@@ -464,7 +466,11 @@ mod tests {
             request_timeout("/v1/apps/assistant/sessions/s1/messages"),
             REQUEST_TIMEOUT
         );
-        // Only the report app's route gets the longer budget.
+        assert_eq!(
+            request_timeout("/v1/apps/inbox/analyze?accountId=a"),
+            Duration::from_secs(60)
+        );
+        assert_eq!(request_timeout("/v1/apps/inbox/state"), REQUEST_TIMEOUT);
         assert_eq!(
             request_timeout("/v1/apps/todo/reports/x/generate"),
             REQUEST_TIMEOUT

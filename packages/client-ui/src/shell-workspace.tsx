@@ -47,8 +47,10 @@ import { messageSummary } from "./thread-preview.ts";
 import { isWeComGroupId } from "./wecom.ts";
 import { SidePanel } from "./side-panel.tsx";
 import { WorkplaceWorkspace } from "./workplace/workplace-workspace.tsx";
+import { InboxWorkspace } from "./workplace/inbox-workspace.tsx";
 
 export type ShellWorkspaceProps = {
+  hasStagedDraft: (thread: string) => boolean;
   connection: Connection;
   session: HubSession;
   state: SessionState;
@@ -236,6 +238,40 @@ export function ShellWorkspace(props: ShellWorkspaceProps) {
 
   if (view.name === "me" && state.account) {
     return <MeWorkspace connection={connection} state={state} account={account} here={here} />;
+  }
+
+  if (view.name === "workplace-app" && view.app === "assistant" && state.account) {
+    return (
+      <InboxWorkspace
+        key={JSON.stringify([here.server, here.account])}
+        here={here}
+        connection={connection}
+        state={state}
+        name={name}
+        onReply={(message, text) => {
+          const { threadId } = message;
+          const saved = connection.cache.readState<{ text?: string; quote?: QuoteSendReference }>(here.account, threadId, "drafts");
+          const selected = threadId === state.selected;
+          if (
+            saved?.text ||
+            saved?.quote ||
+            props.hasStagedDraft(threadId) ||
+            (selected && quoteRestoring) ||
+            connection.attachmentDrafts.get(here.account, threadId).files.length
+          ) {
+            throw new Error(t("inbox.existingDraft"));
+          }
+          if (selected) {
+            pendingQuote.current = undefined;
+            setReplyDrafts((current) => ({ ...current, [draftKey]: { message } }));
+            changeDraft(text);
+          } else {
+            connection.cache.saveDraft(here.account, threadId, { text, quote: { messageId: message.id, serverId: message.serverId } });
+          }
+          router.push({ name: "message", ...here, thread: threadId, message: message.id });
+        }}
+      />
+    );
   }
 
   if ((view.name === "workplace" || view.name === "workplace-app") && state.account) {

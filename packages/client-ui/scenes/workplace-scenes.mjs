@@ -101,6 +101,16 @@ async function serveAppsService(page, { reports = REPORTS, todos = [] } = {}) {
         body: JSON.stringify(body),
       });
 
+    if (request.method() === "GET" && pathname === "/v1/apps/inbox/state") {
+      return json(200, {
+        settings: { limit: 50000, memory: "", panels: [], threadIds: [], hours: 24, interval: 0 },
+        items: [],
+        runs: [],
+        used: 0,
+        model: "qwen3:1.7b",
+        available: true,
+      });
+    }
     if (request.method() === "GET" && pathname === "/v1/apps/report/reports") {
       return json(200, { reports: reports.map((report) => ({ ...report, serverId: ACCOUNT.id })) });
     }
@@ -120,6 +130,18 @@ async function world(sim) {
 }
 
 export const workplaceScenes = [
+  {
+    name: "workplace-personal-assistant",
+    route: "workplace-app",
+    description: "Personal assistant before choosing any chats for analysis.",
+    viewports: ["desktop", "narrow"],
+    setup: world,
+    prepare: ({ page }) => serveAppsService(page),
+    target: () => ({ account: ACCOUNT.id, app: "assistant" }),
+    ready: async ({ page, expect }) => {
+      await expect(page.getByRole("button", { name: "Select chats" })).toBeVisible();
+    },
+  },
   {
     name: "workplace-home",
     route: "workplace",

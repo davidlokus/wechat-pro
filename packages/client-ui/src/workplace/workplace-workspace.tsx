@@ -11,7 +11,7 @@ import { WorkplaceReportView } from "./workplace-report-view.tsx";
 import { WorkplaceTodoView } from "./workplace-todo-view.tsx";
 import "./workplace-workspace.css";
 
-const WORKPLACE_ENABLED_APPS: ReadonlySet<AppId> = new Set(["todo", "report"]);
+const WORKPLACE_ENABLED_APPS: Partial<Record<AppId, true>> = { assistant: true, todo: true, report: true };
 
 type FeaturedTab = "recommended" | "all";
 
@@ -34,11 +34,11 @@ export function WorkplaceWorkspace({ here, view, client, resolveThreadName, onOp
   const activeApp = view.name === "workplace-app" && (view.app === "todo" || view.app === "report") ? view.app : null;
 
   const openApp = (app: AppDefinition) => {
-    if (!WORKPLACE_ENABLED_APPS.has(app.id)) return;
+    if (!WORKPLACE_ENABLED_APPS[app.id]) return;
     router.push({ name: "workplace-app", ...here, app: app.id });
   };
 
-  const featuredApps = featuredTab === "recommended" ? APP_REGISTRY.filter((app) => WORKPLACE_ENABLED_APPS.has(app.id)) : APP_REGISTRY;
+  const featuredApps = featuredTab === "recommended" ? APP_REGISTRY.filter((app) => WORKPLACE_ENABLED_APPS[app.id]) : APP_REGISTRY;
 
   return (
     <main className="workspace workplace-shell" aria-label={t("workplace.title")}>
@@ -109,7 +109,7 @@ export function WorkplaceWorkspace({ here, view, client, resolveThreadName, onOp
               <div className="workplace-quick-grid">
                 {APP_REGISTRY.map((app) => {
                   const AppIcon = app.icon;
-                  const enabled = WORKPLACE_ENABLED_APPS.has(app.id);
+                  const enabled = WORKPLACE_ENABLED_APPS[app.id];
                   return (
                     <button
                       key={app.id}
@@ -158,7 +158,7 @@ export function WorkplaceWorkspace({ here, view, client, resolveThreadName, onOp
                 <div className="workplace-card-grid">
                   {featuredApps.map((app) => {
                     const AppIcon = app.icon;
-                    const enabled = WORKPLACE_ENABLED_APPS.has(app.id);
+                    const enabled = WORKPLACE_ENABLED_APPS[app.id];
                     const appLabel = app.label();
                     return (
                       <button
@@ -184,7 +184,7 @@ export function WorkplaceWorkspace({ here, view, client, resolveThreadName, onOp
                             <h3>{appLabel}</h3>
                             {!enabled && <span className="workplace-soon-pill">{t("workplace.comingSoon")}</span>}
                           </div>
-                          <p>{app.description(t("workplace.allConversations"))}</p>
+                          <p>{app.id === "assistant" ? t("inbox.privacy") : app.description(t("workplace.allConversations"))}</p>
                         </div>
                       </button>
                     );

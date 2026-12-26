@@ -44,7 +44,11 @@ async fn todo_crud_dedup_and_scope_isolation() {
     // Manifest lists todo.
     let (status, apps) = send(&app, Method::GET, "/v1/apps", None, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(apps["apps"][0]["id"], "todo");
+    assert!(apps["apps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|app| app["id"] == "todo"));
 
     // Create item from message.
     let (status, created) = send(
