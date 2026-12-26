@@ -103,7 +103,8 @@ async function serveAppsService(page, { reports = REPORTS, todos = [] } = {}) {
 
     if (request.method() === "GET" && pathname === "/v1/apps/inbox/state") {
       return json(200, {
-        settings: { limit: 50000, memory: "", panels: [], threadIds: [], hours: 24, interval: 0 },
+        settings: { limit: 50000, memory: "", panels: [], threadIds: [], hours: 24, interval: 0, scheduleModel: "" },
+        cloud: false,
         items: [],
         runs: [],
         used: 0,

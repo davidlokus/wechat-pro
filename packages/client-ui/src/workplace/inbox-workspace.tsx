@@ -3,6 +3,7 @@ import {
   Bell,
   Check,
   CircleGauge,
+  Cloud,
   FileCheck2,
   ListPlus,
   ListTodo,
@@ -52,12 +53,16 @@ type Props = {
   onReply: (message: NativeMessage, text: string) => void;
 };
 
-function runError(code: string) {
+function runError(code: string, cloud: boolean) {
   switch (code) {
     case "budget_exhausted":
       return t("inbox.budgetError");
     case "model_unavailable":
-      return t("inbox.modelError");
+      return t(cloud ? "inbox.gatewayError" : "inbox.modelError");
+    case "model_mismatch":
+      return t("inbox.wrongModel");
+    case "rate_limited":
+      return t("inbox.rateLimited");
     case "invalid_output":
       return t("inbox.outputError");
     case "analysis_timeout":
@@ -154,10 +159,12 @@ function RunList({ data }: { data: Inbox }) {
         <div className="inbox-run" key={`${run.at}-${run.panelId}-${run.tokens}`}>
           <div>
             <b>{!run.panelId ? t("inbox.alerts") : (data.settings.panels.find((p) => p.id === run.panelId)?.name ?? t("inbox.oldPanel"))}</b>
-            <time>{timestamp(run.at)}</time>
+            <time>
+              {timestamp(run.at)} · {run.model === "zcode/GLM-5.3-Flash" ? `${run.model} · low` : run.model || t("inbox.oldRun")}
+            </time>
           </div>
           {run.error ? (
-            <span className="inbox-danger">{runError(run.error)}</span>
+            <span className="inbox-danger">{runError(run.error, run.model === "zcode/GLM-5.3-Flash")}</span>
           ) : (
             <span>{t("inbox.summary", { total: run.messages, found: run.found })}</span>
           )}
@@ -231,6 +238,7 @@ export function InboxWorkspace({ here, connection, state, name, onReply }: Props
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [submitted, setSubmitted] = useState(0);
   const lock = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const options = useMemo(() => chatOptions(state.threads, here.account, name), [state.threads, here.account, name]);
@@ -283,6 +291,7 @@ export function InboxWorkspace({ here, connection, state, name, onReply }: Props
     if (!data || !configured || !lifetime.current) return;
     const signal = lifetime.current.signal;
     await perform("run", async () => {
+      setSubmitted(0);
       const until = connection.simulator ? (await simulatorClock()) * 1000 + 999 : Date.now();
       const pinned = data.settings.panels.find((p) => p.id === panelId)?.threadId;
       const selected = pinned ? props.current.options.filter((chat) => chat.id === pinned) : props.current.options;
@@ -297,14 +306,15 @@ export function InboxWorkspace({ here, connection, state, name, onReply }: Props
         const prev = data.runs.find((r) => !r.panelId && !r.error);
         if (prev && messages.every((m) => m.at <= prev.latestSourceAt)) return;
       }
-      const next = await api.run(panelId, messages);
+      setSubmitted(messages.length);
+      const next = await api.run(panelId, messages, data.cloud ? data.model : "", scheduled);
       const run = next.runs[0];
-      if (run?.error) setError(runError(run.error));
+      if (run?.error) setError(runError(run.error, next.cloud));
       else if (run) setNotice(t("inbox.summary", { total: run.messages, found: run.found }));
       return next;
     });
   };
-  const interval = data?.settings.interval ?? 0;
+  const interval = data?.cloud && data.settings.scheduleModel !== data.model ? 0 : (data?.settings.interval ?? 0);
   const scheduledRun = useRef(analyze);
   scheduledRun.current = analyze;
   useEffect(() => {
@@ -354,7 +364,7 @@ export function InboxWorkspace({ here, connection, state, name, onReply }: Props
       onClick={() => (configured ? void analyze(selectedPanel) : changeTab("tasks"))}
     >
       {busy === "run" ? <Spinner size="xs" /> : <Sparkles size={15} />}
-      {t(busy === "run" ? "inbox.analyzing" : configured ? "inbox.analyze" : "inbox.select")}
+      {t(busy === "run" ? "inbox.analyzing" : data.cloud ? "inbox.cloudAction" : "inbox.analyze")}
     </button>
   );
   let body: ReactNode;
@@ -369,7 +379,8 @@ export function InboxWorkspace({ here, connection, state, name, onReply }: Props
         onOpenChat={(thread) => router.push({ name: "chat", ...here, thread })}
       />
     );
-  else if (tab === "tasks") body = <ScopeForm key={JSON.stringify(data.settings)} {...settingsProps} options={options} />;
+  else if (tab === "tasks")
+    body = <ScopeForm key={JSON.stringify(data.settings)} {...settingsProps} options={options} cloudModel={data.cloud ? data.model : ""} />;
   else if (tab === "memory") body = <MemoryForm key={data.settings.memory} {...settingsProps} />;
   else if (tab === "runs") body = <RunList data={data} />;
   else if (tab === "data")
@@ -474,6 +485,12 @@ export function InboxWorkspace({ here, connection, state, name, onReply }: Props
             <CircleGauge size={15} />
             {t("inbox.usage", { used: data.used.toLocaleString(), limit: data.settings.limit.toLocaleString() })}
           </span>
+          {data.cloud && (
+            <span className="inbox-usage">
+              <Cloud size={15} />
+              Magpie · {data.model} · low
+            </span>
+          )}
           <span className="inbox-spacer" />
           <IconButton size="sm" label={t("workplace.refresh")} disabled={disabled} onClick={refresh}>
             <RefreshCw size={16} />
@@ -507,8 +524,14 @@ export function InboxWorkspace({ here, connection, state, name, onReply }: Props
         <div className="inbox-body">
           {!data.available && (
             <p className="inbox-warning" role="status">
-              {t("inbox.modelError")}
+              {t(data.cloud ? "inbox.gatewayError" : "inbox.modelError")}
             </p>
+          )}
+          {busy === "run" && (
+            <div className="inbox-callout" role="status" aria-live="polite">
+              <Spinner size="xs" />
+              {submitted ? t("inbox.inferring", { total: submitted, model: data.model }) : t("inbox.collecting")}
+            </div>
           )}
           {limitReached && (
             <p className="inbox-warning" role="status">
@@ -534,7 +557,7 @@ export function InboxWorkspace({ here, connection, state, name, onReply }: Props
                     void analyze("");
                   }}
                 >
-                  {t("inbox.analyze")}
+                  {t(data.cloud ? "inbox.cloudAction" : "inbox.analyze")}
                 </button>
               )}
             </div>
@@ -543,8 +566,17 @@ export function InboxWorkspace({ here, connection, state, name, onReply }: Props
         </div>
       </div>
       <footer className="inbox-footer">
-        <ShieldCheck size={15} />
-        {t("inbox.local", { model: data.model })}
+        {data.cloud ? (
+          <>
+            <Cloud size={15} />
+            {t("inbox.cloudPrivacy")}
+          </>
+        ) : (
+          <>
+            <ShieldCheck size={15} />
+            {t("inbox.local", { model: data.model })}
+          </>
+        )}
       </footer>
       {editor !== undefined && (
         <PanelEditor

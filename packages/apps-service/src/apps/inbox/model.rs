@@ -12,6 +12,12 @@ use serde_json::{json, Value};
 use super::Source;
 
 const DEFAULT_MODEL: &str = "qwen3:1.7b";
+mod magpie;
+pub(super) const MAGPIE_MODEL: &str = "zcode/GLM-5.3-Flash";
+
+pub(super) fn via_magpie() -> bool {
+    MODEL.as_str() == MAGPIE_MODEL
+}
 const DEFAULT_PORT: u16 = 11434;
 const CONTEXT_TOKENS: i64 = 8192;
 const MIN_OUTPUT_TOKENS: i64 = 192;
@@ -120,6 +126,9 @@ fn local_model(model: &str) -> bool {
 }
 
 pub(super) async fn available() -> bool {
+    if via_magpie() {
+        return magpie::available().await;
+    }
     let Some(port) = PORT.filter(|_| local_model(&MODEL)) else {
         return false;
     };
@@ -342,8 +351,15 @@ fn result(body: &[u8], messages: &[InputMessage<'_>]) -> Result<Analysis, &'stat
         .prompt_eval_count
         .checked_add(reply.eval_count)
         .ok_or(INVALID_OUTPUT)?;
-    let Findings { mut findings } =
-        serde_json::from_str(&reply.message.content).map_err(|_| INVALID_OUTPUT)?;
+    validate_findings(&reply.message.content, messages, tokens)
+}
+
+fn validate_findings(
+    content: &str,
+    messages: &[InputMessage<'_>],
+    tokens: i64,
+) -> Result<Analysis, &'static str> {
+    let Findings { mut findings } = serde_json::from_str(content).map_err(|_| INVALID_OUTPUT)?;
     if findings.len() > MAX_FINDINGS {
         return Err(INVALID_OUTPUT);
     }
@@ -479,6 +495,9 @@ pub(super) async fn analyze(
     rule: &str,
     remaining: i64,
 ) -> Result<Analysis, AnalysisFailure> {
+    if via_magpie() {
+        return magpie::analyze(messages, memory, rule, remaining).await;
+    }
     let (input, num_predict) = prepare(messages, memory, rule, remaining)?;
     let port = PORT
         .filter(|_| local_model(&MODEL))

@@ -124,6 +124,8 @@ pub(super) struct Settings {
     pub thread_ids: Vec<String>,
     pub hours: i64,
     pub interval: i64,
+    #[serde(default)]
+    pub schedule_model: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -145,6 +147,7 @@ impl Default for Settings {
             thread_ids: Vec::new(),
             hours: 24,
             interval: 0,
+            schedule_model: String::new(),
         }
     }
 }
@@ -235,6 +238,8 @@ struct Insight {
 struct Run {
     at: i64,
     #[serde(default)]
+    model: String,
+    #[serde(default)]
     latest_source_at: i64,
     messages: usize,
     found: usize,
@@ -248,6 +253,7 @@ struct State {
     #[serde(flatten)]
     snapshot: store::Snapshot,
     model: String,
+    cloud: bool,
     available: bool,
 }
 
@@ -256,9 +262,33 @@ struct State {
 struct AnalyzeRequest {
     messages: Vec<Source>,
     panel_id: String,
+    #[serde(default)]
+    cloud_model: String,
+    #[serde(default)]
+    scheduled: bool,
 }
 
 impl AnalyzeRequest {
+    // Stale tabs and pre-upgrade timers must never silently send text to a new provider.
+    fn check_route(&self, settings: &Settings, cloud: bool) -> Result<(), ApiError> {
+        let expected = if cloud { model::MAGPIE_MODEL } else { "" };
+        if self.cloud_model != expected {
+            return Err(ApiError::bad_request(
+                "The model changed. Refresh Assistant before analyzing.",
+            ));
+        }
+        if self.scheduled
+            && (settings.interval == 0
+                || settings.schedule_model != expected
+                || !self.panel_id.is_empty())
+        {
+            return Err(ApiError::bad_request(
+                "Review the analysis schedule in Tasks.",
+            ));
+        }
+        Ok(())
+    }
+
     fn prepare(&mut self, settings: &Settings) -> Result<(), ApiError> {
         if self.messages.is_empty() || self.messages.len() > 30 {
             return Err(ApiError::bad_request("expected 1 to 30 messages"));
@@ -307,8 +337,15 @@ async fn respond(db: &DbPool, scope: Scope) -> Result<Json<State>, ApiError> {
     let snapshot = db
         .run(move |conn| store::snapshot(conn, &scope, &day))
         .await?;
+    let mut snapshot = snapshot;
+    let cloud = model::via_magpie();
+    if snapshot.settings.schedule_model != if cloud { model::MAGPIE_MODEL } else { "" } {
+        snapshot.settings.interval = 0;
+        snapshot.settings.schedule_model.clear();
+    }
     Ok(Json(State {
         snapshot,
+        cloud,
         model: model::name(),
         available: model::available().await,
     }))
@@ -355,6 +392,7 @@ async fn analyze(
             ))
         })
         .await?;
+    request.check_route(&settings, model::via_magpie())?;
     request.prepare(&settings)?;
     let rule = settings.rule(&request.panel_id)?;
     let outcome = match settings.remaining(used) {

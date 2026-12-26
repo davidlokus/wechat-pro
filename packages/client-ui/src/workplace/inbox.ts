@@ -3,7 +3,7 @@ import type { AppsClient } from "../apps/client.ts";
 import { canReply } from "../reply.ts";
 
 export type Panel = { id: string; name: string; rule: string; threadId: string };
-export type Settings = { threadIds: string[]; hours: number; limit: number; interval: number; panels: Panel[]; memory: string };
+export type Settings = { threadIds: string[]; hours: number; limit: number; interval: number; scheduleModel: string; panels: Panel[]; memory: string };
 export type Source = {
   threadId: string;
   messageId: string;
@@ -26,8 +26,8 @@ export type Insight = {
   todo: boolean;
   status: Status;
 };
-export type Run = { at: number; latestSourceAt: number; messages: number; found: number; tokens: number; error: string; panelId: string };
-export type Inbox = { settings: Settings; items: Insight[]; runs: Run[]; used: number; model: string; available: boolean };
+export type Run = { at: number; model: string; latestSourceAt: number; messages: number; found: number; tokens: number; error: string; panelId: string };
+export type Inbox = { settings: Settings; items: Insight[]; runs: Run[]; used: number; model: string; cloud: boolean; available: boolean };
 export type ChatOption = { id: string; name: string; group: boolean };
 export type Scope = { server: string; account: string };
 
@@ -37,7 +37,8 @@ export function inboxApi(client: AppsClient, { server, account }: Scope) {
   return {
     load: () => request("GET", "state"),
     save: (settings: Settings) => request("POST", "settings", settings),
-    run: (panelId: string, messages: Source[]) => request("POST", "analyze", { panelId, messages }),
+    run: (panelId: string, messages: Source[], cloudModel: string, scheduled: boolean) =>
+      request("POST", "analyze", { panelId, messages, cloudModel, scheduled }),
     mark: (id: string, status: Status) => request("POST", "status", { id, status }),
     clear: () => request("DELETE", "data"),
   };

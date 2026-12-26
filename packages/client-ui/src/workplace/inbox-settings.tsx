@@ -11,7 +11,8 @@ type ConfigProps = {
   save: (settings: Settings) => Promise<boolean>;
 };
 
-export function ScopeForm({ settings, options, disabled, save }: ConfigProps & { options: ChatOption[] }) {
+export function ScopeForm({ settings, options, disabled, save, cloudModel }: ConfigProps & { options: ChatOption[]; cloudModel: string }) {
+  const [allowSchedule, setAllowSchedule] = useState(!!cloudModel && settings.scheduleModel === cloudModel && settings.interval > 0);
   const [selection, setSelection] = useState(settings.threadIds);
   const [search, setSearch] = useState("");
   const [hours, setHours] = useState(settings.hours);
@@ -24,7 +25,14 @@ export function ScopeForm({ settings, options, disabled, save }: ConfigProps & {
       className="inbox-config"
       onSubmit={(event) => {
         event.preventDefault();
-        void save({ ...settings, threadIds: selected, hours, interval: selected.length ? interval : 0, limit: Number(limit) });
+        void save({
+          ...settings,
+          threadIds: selected,
+          hours,
+          interval: selected.length ? interval : 0,
+          scheduleModel: selected.length && interval && allowSchedule ? cloudModel : "",
+          limit: Number(limit),
+        });
       }}
     >
       <h2>{t("inbox.scopeTitle")}</h2>
@@ -86,6 +94,12 @@ export function ScopeForm({ settings, options, disabled, save }: ConfigProps & {
             <input type="number" min={1000} max={1000000} required value={limit} onChange={(e) => setLimit(e.target.value)} />
           </label>
         </div>
+        {cloudModel && interval > 0 && selected.length > 0 && (
+          <label className="inbox-choice">
+            <input type="checkbox" required checked={allowSchedule} onChange={(e) => setAllowSchedule(e.target.checked)} />
+            {t("inbox.scheduleConsent")}
+          </label>
+        )}
         <p>{t("inbox.scheduleHelp")}</p>
         <button className="inbox-primary" type="submit">
           <Check size={15} />

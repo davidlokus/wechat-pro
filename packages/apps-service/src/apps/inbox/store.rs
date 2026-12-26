@@ -214,6 +214,7 @@ pub(super) fn finish_analysis(
     }
     let run = Run {
         at,
+        model: super::model::name(),
         latest_source_at: request
             .messages
             .iter()

@@ -29,6 +29,8 @@ fn source(thread_id: &str, message_id: &str, at: i64) -> Source {
 fn request(panel_id: &str, messages: Vec<Source>) -> AnalyzeRequest {
     AnalyzeRequest {
         panel_id: panel_id.into(),
+        scheduled: false,
+        cloud_model: String::new(),
         messages,
     }
 }
@@ -50,7 +52,24 @@ fn selected_settings() -> Settings {
         thread_ids: vec!["project".into()],
         hours: 6,
         interval: 15,
+        schedule_model: String::new(),
     }
+}
+
+#[test]
+fn local_tabs_and_old_timers_cannot_opt_into_remote_inference() {
+    let mut settings = selected_settings();
+    let mut call = request("", vec![source("project", "1", 42)]);
+    assert!(call.check_route(&settings, false).is_ok());
+    assert!(call.check_route(&settings, true).is_err());
+    call.cloud_model = model::MAGPIE_MODEL.into();
+    assert!(call.check_route(&settings, true).is_ok());
+    call.scheduled = true;
+    assert!(call.check_route(&settings, true).is_err());
+    settings.schedule_model = model::MAGPIE_MODEL.into();
+    assert!(call.check_route(&settings, true).is_ok());
+    settings.interval = 0;
+    assert!(call.check_route(&settings, true).is_err());
 }
 
 fn analysis(messages: usize, findings: usize, tokens: i64) -> model::Analysis {
