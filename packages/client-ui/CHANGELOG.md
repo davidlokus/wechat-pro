@@ -1,5 +1,40 @@
 # @agent-wechat/client-ui
 
+## 0.21.0
+
+### Minor Changes
+
+- [#1510](https://github.com/thisnick/agent-wechat/pull/1510) [`929f5a8`](https://github.com/thisnick/agent-wechat/commit/929f5a8f0c71e25747c559afbc0c9cc5ba890720) Thanks [@thisnick](https://github.com/thisnick)! - Add contact card Private notes (description autosave and remark image upload, viewer, replace, and remove for ordinary contacts) and Mark as unread / Mark as read actions in the chat list row menu.
+
+- [#1511](https://github.com/thisnick/agent-wechat/pull/1511) [`c1676fb`](https://github.com/thisnick/agent-wechat/commit/c1676fb5a3ce03c35c8570f3d10b0a5d6ed2e555) Thanks [@thisnick](https://github.com/thisnick)! - Add desktop UI support for group pinned messages (dismissible top strip, Conversation details Pinned messages list, Pin/Unpin in the message menu with confirmation and 5-pin replace-earliest prompt) and group administration (Owner/Admin member badges, Join approval toggle/status, and the owner-only Administrators dialog). Also promote the message overflow menu to the browser top layer with viewport-aware upward flipping so it is never covered by the composer on the last message or in a short window.
+
+- [#1516](https://github.com/thisnick/agent-wechat/pull/1516) [`3ae5f83`](https://github.com/thisnick/agent-wechat/commit/3ae5f834f043be82cfa783463374a8e453f9c482) Thanks [@thisnick](https://github.com/thisnick)! - Add desktop UI support for pinning your own Moments posts to the top of your album (overflow menu action, `Pinned` pill, pinned-first ordering in Feed view, dedicated Pinned section in Grid view, and read-only pinned display on friend albums) and starring Favorites (detail topbar `Star`/`Starred` toggle with honest unknown state, sidebar star indicator, and a **Starred** filter pill backed by a new `GET /v1/accounts/{account}/favorites?starred=true|false` query parameter, `wx favorites list --starred` CLI flag, and `favorites(..., { starred })` SDK option).
+
+- [#1490](https://github.com/thisnick/agent-wechat/pull/1490) [`c0f8c70`](https://github.com/thisnick/agent-wechat/commit/c0f8c7097f61dda255105064a946cf1d40686db3) Thanks [@thisnick](https://github.com/thisnick)! - Add support for viewing, setting, clearing, and listing active icons for your own 24-hour WeChat personal status across `wechat-protocol`, the daemon HTTP API (`/v1/accounts/{account}/profile/status` and `/icons`), `wx me status`, the TypeScript SDK, and the Me Hub UI with explicit visibility selection and audience preview (building on `#1457` by `@teest114514`).
+
+- [`e655ec6`](https://github.com/thisnick/agent-wechat/commit/e655ec65a840c196870360eb7e7c3862c4586098) Thanks [@atorber](https://github.com/atorber)! - Move the desktop message webhook settings out of General into their own Message push settings tab in the settings sidebar.
+
+- [#1517](https://github.com/thisnick/agent-wechat/pull/1517) [`114bbdd`](https://github.com/thisnick/agent-wechat/commit/114bbddc51f11a18d233c7341ee4141009a628e7) Thanks [@thisnick](https://github.com/thisnick)! - Add the Send location dialog (place name, optional address, coordinates, and WGS-84/GCJ-02 coordinate system selector) to the chat composer, and add the Mini Program info dialog to read the card's single-message metadata, inspect live package details, and download `.wxapkg` archives.
+
+- [#1513](https://github.com/thisnick/agent-wechat/pull/1513) [`7ab0921`](https://github.com/thisnick/agent-wechat/commit/7ab0921cf24d49efa883c82ae2ae9d7fb2e76e03) Thanks [@thisnick](https://github.com/thisnick)! - Add message reminders UI (Messages header clock button with upcoming-reminders popover, jump-to-message, refresh/remove, and `More → Remind me…` scheduling dialog), multi-select batch recall (Recall button in the message selection bar with confirmation and per-message status/check-status dialog), and desktop push notification formatting for service notification / due reminder cards in `notifymessage`.
+
+- [#1509](https://github.com/thisnick/agent-wechat/pull/1509) [`2896a9e`](https://github.com/thisnick/agent-wechat/commit/2896a9e0d949d5242c74df77dec5fe0f4e58df10) Thanks [@thisnick](https://github.com/thisnick)! - Add inline voice-note transcription (**Text** button on voice notes, with Copy, Hide/Show text, no-speech and retry states) and inline message translation (Translate action on text, quoted reply and voice messages, inline 18-language switcher with remembered preference, Clear, and one-click Transcribe & translate for untranscribed voice notes).
+
+- [`7cc8445`](https://github.com/thisnick/agent-wechat/commit/7cc8445d8dca3aecb3f00ffe154198bed9310b48) Thanks [@atorber](https://github.com/atorber)! - Add the workplace daily-report app: an account-wide report of one day's chats in the Workplace hub and a per-chat report in the chat side panel, with structured summary, key-point and todo sections and a one-click hand-off of suggested todos to the Todo app.
+
+### Patch Changes
+
+- [`4521926`](https://github.com/thisnick/agent-wechat/commit/4521926097ce19ab54d11576fb40e7d3edced2f9) Thanks [@atorber](https://github.com/atorber)! - Add Simplified Chinese (`zh-CN`) translations for the Daily report app in Workplace and the chat side panel.
+
+- [`13b6d57`](https://github.com/thisnick/agent-wechat/commit/13b6d57df791597d58ff84f5e268b52ae898ad61) Thanks [@atorber](https://github.com/atorber)! - Harden the desktop app's background delivery and local state. The notification stream keeps its cursor when an alert fails and retries transient errors, webhooks retry without dropping queued deliveries, apps-service reads its token from stdin and exits with the desktop, and the settings page keeps unsaved webhook edits. Switching to this device restores the previous hub when it fails, reconnects announce conference invitations that arrived while the socket was down, and keyring and clipboard calls no longer run under the desktop state lock. A saved local hub's badge now reflects its actual state, switching welcome-screen modes clears the previous message, a missing local TLS certificate is rebuilt from the saved key, a reloaded page drops its unfinished uploads, and fields written by a newer desktop build survive a settings save.
+
+- [`048b333`](https://github.com/thisnick/agent-wechat/commit/048b333258f8fe9d67e1dda267e0fcebc77111be) Thanks [@atorber](https://github.com/atorber)! - Keep the conversation name visible on narrow screens while a video call is popped out.
+
+- [#1518](https://github.com/thisnick/agent-wechat/pull/1518) [`0401804`](https://github.com/thisnick/agent-wechat/commit/0401804a3edc677b22c7d6426509fc9bf493bcd5) Thanks [@thisnick](https://github.com/thisnick)! - Distinguish `article_blocked` in the article reader dialog so blocked pages show a clear notice and promote **Open original** instead of a futile **Try again** button.
+
+- Updated dependencies [[`c1676fb`](https://github.com/thisnick/agent-wechat/commit/c1676fb5a3ce03c35c8570f3d10b0a5d6ed2e555), [`752c5a4`](https://github.com/thisnick/agent-wechat/commit/752c5a45577e880bbb3d171cb8091f438720e67c), [`3ae5f83`](https://github.com/thisnick/agent-wechat/commit/3ae5f834f043be82cfa783463374a8e453f9c482), [`c0f8c70`](https://github.com/thisnick/agent-wechat/commit/c0f8c7097f61dda255105064a946cf1d40686db3)]:
+  - @agent-wechat/shared@3.14.0
+
 ## 0.20.0
 
 ### Minor Changes
