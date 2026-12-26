@@ -20,8 +20,7 @@ function tab() {
 
 function browser(t) {
   const factory = new IDBFactory();
-  let release;
-  const slowBytes = new Promise((resolve) => (release = () => resolve(new ArrayBuffer(1))));
+  const { promise, resolve: release } = Promise.withResolvers();
   // Before the caches close, which waits for their writes.
   t.after(release);
   let time = 1_000;
@@ -31,8 +30,7 @@ function browser(t) {
     await cache.primeRecovery(["a"]);
     return cache;
   };
-  /** Holds up every write queued after this, as a slow avatar save does. */
-  const blockWrites = (cache) => cache.saveBlob("avatars", "a", "slow", { blob: { size: 1, type: "image/png", arrayBuffer: () => slowBytes }, checkedAt: 0 });
+  const blockWrites = (cache) => cache.enqueue(() => promise, "recovery");
   return { open, blockWrites, release, wait: (ms) => (time += ms) };
 }
 

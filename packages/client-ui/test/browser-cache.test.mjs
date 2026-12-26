@@ -105,6 +105,21 @@ test("an older tab cannot overwrite a newer atomic snapshot or rewind its cursor
   assert.equal((await slow.readAccount("a")).cursor, "90071992547409930002");
 });
 
+test("a sync burst keeps the newest snapshot and respects intervening clears and checkpoints", async (t) => {
+  const cache = setup(t).open();
+  const newest = snapshot("a", "30");
+  newest.contacts[0].displayName = "Newest";
+  const writes = [cache.writeAccount("a", snapshot("a", "20")), cache.writeAccount("a", newest), cache.writeAccount("a", snapshot("a", "29"))];
+  newest.contacts[0].displayName = "Changed after enqueue";
+  await Promise.all(writes);
+  assert.equal((await cache.readAccount("a")).contacts[0].displayName, "Newest");
+  const before = cache.writeAccount("a", snapshot("a", "31"));
+  const clear = cache.clearHistory("a");
+  const after = cache.writeAccount("a", snapshot("a", "2"));
+  const checkpoint = cache.checkpoint("a", "3");
+  await Promise.all([before, clear, after, checkpoint]);
+  assert.deepEqual(await cache.readAccount("a"), snapshot("a", "3"));
+});
 test("clear fetched cache preserves drafts and independent pending-send receipts across tabs", async (t) => {
   const { open } = setup(t);
   const one = open(),

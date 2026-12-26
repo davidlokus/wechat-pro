@@ -91,7 +91,7 @@ export async function connect(
     baseUrl: endpoint,
     token,
     fetch: async (input, init) => {
-      if (init?.method && !["GET", "HEAD"].includes(init.method)) await cache?.flush();
+      if (init?.method && !["GET", "HEAD"].includes(init.method)) await cache?.flush("recovery");
       return transport(input, init);
     },
   });

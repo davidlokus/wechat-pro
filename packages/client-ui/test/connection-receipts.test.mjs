@@ -106,11 +106,44 @@ function tabStorage(t) {
   t.after(() => (prior ? Object.defineProperty(globalThis, "sessionStorage", prior) : delete globalThis.sessionStorage));
 }
 
-/** Holds up every IndexedDB write queued after this, as a slow avatar save does. */
+/** Keep the change in sessionStorage until the next tab has reopened. */
 function blockWrites(t, cache) {
-  const bytes = new Promise((resolve) => t.after(() => resolve(new ArrayBuffer(1))));
-  cache.saveBlob("avatars", "a", "slow", { blob: { size: 1, type: "image/png", arrayBuffer: () => bytes }, checkedAt: 0 });
+  const { promise, resolve } = Promise.withResolvers();
+  t.after(resolve);
+  void cache.enqueue(() => promise, "recovery");
 }
+
+test("a text send is recoverable before submission even while a history import is blocked", { timeout: 3000 }, async (t) => {
+  const prior = globalThis.indexedDB;
+  globalThis.indexedDB = new IDBFactory();
+  t.after(() => (globalThis.indexedDB = prior));
+  const { promise, resolve } = Promise.withResolvers();
+  t.after(() => resolve(new ArrayBuffer(1)));
+  const open = async () => {
+    const connection = await connect("http://127.0.0.1:6174", "synthetic-token", false, transport, { serverId: "fixture-hub" });
+    t.after(() => connection.close());
+    return connection;
+  };
+  const send = { key: "key-1", text: "hello", threadId: "peer" };
+  const transport = async (input, init) => {
+    const path = new URL(input).pathname;
+    if (path === "/v1/accounts") return Response.json({ items: [{ id: "a", authenticated: true }] });
+    assert.equal(path, "/v1/accounts/a/sends");
+    assert.equal(init.headers.get("Idempotency-Key"), send.key);
+    const other = await open();
+    assert.deepEqual(other.cache.readState("a", "send:key-1"), send);
+    return Response.json({ state: "queued", id: "send1" }, { status: 202 });
+  };
+  const { cache, session } = await open();
+  cache.saveBlob("avatars", "a", "slow", { blob: { size: 1, type: "image/png", arrayBuffer: () => promise }, checkedAt: 0 });
+  const history = cache.writeAccount("a", { threads: [], contacts: [], histories: [], cursor: "42" });
+  cache.writeState("a", "send:key-1", send);
+  const result = await session.client.sendText("a", send.threadId, send.text, send.key);
+  assert.equal(result.state, "queued");
+  resolve(new ArrayBuffer(1));
+  await history;
+  assert.equal((await cache.readAccount("a")).cursor, "42");
+});
 
 /** Opens pages of one browser on a hub with one unconfirmed send. */
 async function unconfirmedSend(t) {

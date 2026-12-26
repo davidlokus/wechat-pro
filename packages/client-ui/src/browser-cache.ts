@@ -80,7 +80,10 @@ export class BrowserCache {
   readonly namespace: string[];
   readonly mediaBudget: number;
   private database: Promise<IDBDatabase | null>;
-  private tail: Promise<unknown> = Promise.resolve();
+  // The two queues touch disjoint stores. A send must wait for its recovery record,
+  // but waiting for an entire history import can exhaust its HTTP deadline.
+  private readonly writes: Record<"fetched" | "recovery", Promise<unknown>> = { fetched: Promise.resolve(), recovery: Promise.resolve() };
+  private queuedSnapshot?: { account: string; value: AccountSnapshot };
   /** Drafts and receipts. `null` stands for a removed one. */
   private recovery = new Map<string, unknown>();
   private unsaved: UnsavedState;
@@ -282,13 +285,19 @@ export class BrowserCache {
       return;
     }
   }
-  private enqueue<T>(work: () => Promise<T>): Promise<T> {
-    const queued = this.tail.then(work);
-    this.tail = queued.catch(() => {});
+  private enqueue<T>(work: () => Promise<T>, queue: "fetched" | "recovery" = "fetched"): Promise<T> {
+    if (queue === "fetched") this.queuedSnapshot = undefined;
+    const queued = this.writes[queue].then(work);
+    this.writes[queue] = queued.catch(() => {});
     return queued;
   }
-  async flush() {
-    await this.tail;
+  async flush(scope: "all" | "recovery" = "all") {
+    const { fetched, recovery } = this.writes;
+    if (scope === "all") {
+      this.queuedSnapshot = undefined;
+      await fetched;
+    }
+    await recovery;
   }
   private async rows<T = Row>(tx: IDBTransaction, name: Store, account: string): Promise<T[]> {
     return request(tx.objectStore(name).index("scope").getAll(this.scope(account)));
@@ -334,10 +343,18 @@ export class BrowserCache {
     });
   }
   writeAccount(account: string, snapshot: AccountSnapshot): Promise<unknown> {
-    // Capture at admission, not when an earlier queued transaction finishes.
-    const value = structuredClone(snapshot);
-    return this.enqueue(() =>
-      this.transaction(["threads", "contacts", "messages", "chatState", "syncState"], "readwrite", async (tx) => {
+    // Only combine adjacent snapshots that haven't started. A checkpoint, clear,
+    // sign-out or read must observe the writes on its own side of the boundary.
+    const pending = this.queuedSnapshot;
+    if (pending?.account === account) {
+      if (!older(snapshot.cursor, pending.value.cursor)) pending.value = structuredClone(snapshot);
+      return this.writes.fetched;
+    }
+    const batch = { account, value: structuredClone(snapshot) };
+    const done = this.enqueue(() => {
+      if (this.queuedSnapshot === batch) this.queuedSnapshot = undefined;
+      const { value } = batch;
+      return this.transaction(["threads", "contacts", "messages", "chatState", "syncState"], "readwrite", async (tx) => {
         const previous = await request<Row | undefined>(tx.objectStore("syncState").get(this.key(account, "state")));
         const cursor = (previous?.data as { cursor?: string } | undefined)?.cursor;
         // A slower tab must not replace a replica that has already applied newer events.
@@ -365,8 +382,10 @@ export class BrowserCache {
             signedOut: value.signedOut ?? false,
           }),
         );
-      }),
-    );
+      });
+    });
+    this.queuedSnapshot = batch;
+    return done;
   }
   checkpoint(account: string, cursor: string) {
     return this.enqueue(() =>
@@ -468,7 +487,7 @@ export class BrowserCache {
       });
       if (saved) this.unsaved.saved(key, at);
       else onUnsaved?.();
-    });
+    }, "recovery");
   }
   async blob(kind: BlobStore, account: string, id: string): Promise<SavedBlob | undefined> {
     await this.flush();
